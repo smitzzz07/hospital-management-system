@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'patient_details_screen.dart';
 import '../../../widgets/custom_topbar.dart';
 import '../../../widgets/doctor_bottom_navbar.dart';
@@ -15,365 +17,274 @@ class _DoctorPatientsScreenState
     extends State<DoctorPatientsScreen> {
 
   final TextEditingController
-      searchController = TextEditingController();
+      searchController =
+      TextEditingController();
 
-  List<Map<String, dynamic>> patients = [
-
-    {
-      "name": "John Smith",
-      "age": "28",
-      "problem": "Chest Pain",
-      "report": true,
-      "notes":
-          "Patient should avoid stress and continue medicines.",
-    },
-
-    {
-      "name": "Emma Watson",
-      "age": "31",
-      "problem": "Routine Checkup",
-      "report": false,
-      "notes":
-          "Healthy condition. Recommended yearly checkup.",
-    },
-
-    {
-      "name": "Michael Brown",
-      "age": "42",
-      "problem": "Diabetes",
-      "report": true,
-      "notes":
-          "Need strict sugar control and proper diet.",
-    },
-
-    {
-      "name": "Sophia Taylor",
-      "age": "25",
-      "problem": "Fever",
-      "report": false,
-      "notes":
-          "Prescribed antibiotics for 5 days.",
-    },
-
-    {
-      "name": "Daniel Wilson",
-      "age": "54",
-      "problem": "Blood Pressure",
-      "report": true,
-      "notes":
-          "Monitor BP daily and reduce salt intake.",
-    },
-  ];
+  List<Map<String, dynamic>>
+      patients = [];
 
   List<Map<String, dynamic>>
       filteredPatients = [];
+
+  bool isLoading = true;
 
   @override
   void initState() {
     super.initState();
 
-    filteredPatients = patients;
+    getPatients();
   }
 
-  void searchPatients(String value) {
+  Future<void> getPatients() async {
+
+    try {
+
+      final authUser =
+          Supabase.instance.client
+              .auth.currentUser;
+
+      if (authUser == null) {
+        return;
+      }
+
+      // USER
+      final userData =
+          await Supabase.instance.client
+              .from('users')
+              .select()
+              .eq(
+                'auth_id',
+                authUser.id,
+              )
+              .single();
+
+      // DOCTOR
+      final doctor =
+          await Supabase.instance.client
+              .from('doctors')
+              .select()
+              .eq(
+                'user_id',
+                userData['id'],
+              )
+              .single();
+
+      // APPOINTMENTS
+      final appointments =
+          await Supabase.instance.client
+              .from('appointments')
+              .select()
+              .eq(
+                'doctor_id',
+                doctor['id'],
+              );
+
+      List<Map<String, dynamic>>
+    loadedPatients = [];
+
+Set patientIds = {};
+
+for (var appointment
+    in appointments) {
+
+  final patientId =
+      appointment['patient_id'];
+
+  // SKIP DUPLICATE PATIENT
+  if (patientIds.contains(
+      patientId)) {
+
+    continue;
+  }
+
+  patientIds.add(patientId);
+
+  final patient =
+      await Supabase.instance.client
+          .from('patients')
+          .select()
+          .eq(
+            'id',
+            patientId,
+          )
+          .maybeSingle();
+
+  if (patient != null) {
+
+    loadedPatients.add({
+
+      "id":
+          patient['id'],
+
+      "name":
+          patient[
+                  'full_name'] ??
+              "",
+
+      "age":
+          patient['dob'] !=
+                  null
+
+              ? calculateAge(
+                  patient['dob'])
+              : "0",
+
+      "problem":
+          appointment[
+                  'reason'] ??
+              "General Checkup",
+
+      "report":
+          true,
+
+      "notes":
+          appointment[
+                  'doctor_notes'] ??
+              "No notes available",
+
+      "gender":
+          patient['gender'] ??
+              "",
+
+      "blood_group":
+          patient[
+                  'blood_group'] ??
+              "",
+
+      "address":
+          patient['address'] ??
+              "",
+
+      "height":
+          patient['height']
+                  ?.toString() ??
+              "",
+
+      "weight":
+          patient['weight']
+                  ?.toString() ??
+              "",
+    });
+  }
+}
+
+      if (!mounted) return;
+
+      setState(() {
+
+        patients =
+            loadedPatients;
+
+        filteredPatients =
+            loadedPatients;
+
+        isLoading = false;
+      });
+
+    } catch (e) {
+
+      debugPrint(
+        "PATIENT ERROR => $e",
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        isLoading = false;
+      });
+    }
+  }
+
+  String calculateAge(
+    String dob,
+  ) {
+
+    try {
+
+      final birthDate =
+          DateTime.parse(dob);
+
+      final today =
+          DateTime.now();
+
+      int age =
+          today.year -
+              birthDate.year;
+
+      if (today.month <
+              birthDate.month ||
+          (today.month ==
+                  birthDate.month &&
+              today.day <
+                  birthDate.day)) {
+
+        age--;
+      }
+
+      return age.toString();
+
+    } catch (e) {
+
+      return "0";
+    }
+  }
+
+  void searchPatients(
+    String value,
+  ) {
 
     setState(() {
 
       filteredPatients = patients
           .where(
-            (patient) =>
-                patient['name']
-                    .toString()
-                    .toLowerCase()
-                    .contains(
-                      value.toLowerCase(),
-                    ),
+            (patient) => patient[
+                    'name']
+                .toString()
+                .toLowerCase()
+                .contains(
+                  value.toLowerCase(),
+                ),
           )
           .toList();
     });
   }
 
-  void showPatientDetails(
-      Map<String, dynamic> patient) {
+  Widget patientCard(
+      Map<String, dynamic>
+          patient) {
 
-    showDialog(
-      context: context,
+    return GestureDetector(
+      onTap: () {
 
-      builder: (context) {
+        Navigator.push(
+          context,
 
-        return Dialog(
-          backgroundColor:
-              const Color(0xff111827),
-
-          shape: RoundedRectangleBorder(
-            borderRadius:
-                BorderRadius.circular(28),
-          ),
-
-          child: Padding(
-            padding: const EdgeInsets.all(22),
-
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize:
-                    MainAxisSize.min,
-
-                crossAxisAlignment:
-                    CrossAxisAlignment.start,
-
-                children: [
-
-                  Row(
-                    children: [
-
-                      const CircleAvatar(
-                        radius: 28,
-
-                        backgroundColor:
-                            Colors.white24,
-
-                        child: Icon(
-                          Icons.person,
-                          color: Colors.white,
-                        ),
-                      ),
-
-                      const SizedBox(width: 14),
-
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment:
-                              CrossAxisAlignment
-                                  .start,
-
-                          children: [
-
-                            Text(
-                              patient['name'],
-
-                              style:
-                                  const TextStyle(
-                                color:
-                                    Colors.white,
-                                fontSize: 20,
-                                fontWeight:
-                                    FontWeight
-                                        .bold,
-                              ),
-                            ),
-
-                            const SizedBox(
-                                height: 4),
-
-                            Text(
-                              "Age: ${patient['age']}",
-
-                              style:
-                                  const TextStyle(
-                                color:
-                                    Colors.white70,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  const Text(
-                    "Problem",
-
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 14,
-                    ),
-                  ),
-
-                  const SizedBox(height: 8),
-
-                  Container(
-                    width: double.infinity,
-
-                    padding:
-                        const EdgeInsets.all(16),
-
-                    decoration: BoxDecoration(
-                      color:
-                          Colors.white10,
-
-                      borderRadius:
-                          BorderRadius.circular(
-                              18),
-                    ),
-
-                    child: Text(
-                      patient['problem'],
-
-                      style:
-                          const TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  const Text(
-                    "Reports",
-
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 14,
-                    ),
-                  ),
-
-                  const SizedBox(height: 8),
-
-                  Container(
-                    width: double.infinity,
-
-                    padding:
-                        const EdgeInsets.all(16),
-
-                    decoration: BoxDecoration(
-                      color:
-                          Colors.white10,
-
-                      borderRadius:
-                          BorderRadius.circular(
-                              18),
-                    ),
-
-                    child: Text(
-
-                      patient['report']
-                          ? "Medical reports available"
-                          : "No reports uploaded",
-
-                      style:
-                          const TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  const Text(
-                    "Doctor Notes",
-
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 14,
-                    ),
-                  ),
-
-                  const SizedBox(height: 8),
-
-                  Container(
-                    width: double.infinity,
-
-                    padding:
-                        const EdgeInsets.all(16),
-
-                    decoration: BoxDecoration(
-                      color:
-                          Colors.white10,
-
-                      borderRadius:
-                          BorderRadius.circular(
-                              18),
-                    ),
-
-                    child: Text(
-                      patient['notes'],
-
-                      style:
-                          const TextStyle(
-                        color: Colors.white,
-                        height: 1.5,
-                        fontSize: 15,
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 28),
-
-                  SizedBox(
-                    width: double.infinity,
-
-                    child: ElevatedButton.icon(
-                      onPressed: () {},
-
-                      icon: const Icon(
-                        Icons.add,
-                      ),
-
-                      label: const Text(
-                        "Add New Note",
-                      ),
-
-                      style:
-                          ElevatedButton.styleFrom(
-                        backgroundColor:
-                            Colors.green,
-
-                        padding:
-                            const EdgeInsets
-                                .symmetric(
-                          vertical: 16,
-                        ),
-
-                        shape:
-                            RoundedRectangleBorder(
-                          borderRadius:
-                              BorderRadius
-                                  .circular(
-                                      18),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+          MaterialPageRoute(
+            builder: (_) =>
+                PatientDetailsScreen(
+              patient: patient,
             ),
           ),
         );
       },
-    );
-  }
 
-  Widget patientCard(
-      Map<String, dynamic> patient) {
-
-    return GestureDetector(
-onTap: () {
-
-  Navigator.push(
-    context,
-    MaterialPageRoute(
-      builder: (_) =>
-          PatientDetailsScreen(
-        patient: patient,
-      ),
-    ),
-  );
-},
       child: Container(
         margin:
-            const EdgeInsets.only(bottom: 16),
+            const EdgeInsets.only(
+                bottom: 16),
 
-        padding: const EdgeInsets.all(16),
+        padding:
+            const EdgeInsets.all(
+                16),
 
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.05),
+          color:
+              Colors.white.withOpacity(
+                  0.05),
 
           borderRadius:
-              BorderRadius.circular(24),
+              BorderRadius.circular(
+                  24),
 
           border: Border.all(
             color: Colors.white10,
@@ -395,12 +306,14 @@ onTap: () {
               ),
             ),
 
-            const SizedBox(width: 14),
+            const SizedBox(
+                width: 14),
 
             Expanded(
               child: Column(
                 crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                    CrossAxisAlignment
+                        .start,
 
                 children: [
 
@@ -410,17 +323,24 @@ onTap: () {
                     maxLines: 1,
 
                     overflow:
-                        TextOverflow.ellipsis,
+                        TextOverflow
+                            .ellipsis,
 
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style:
+                        const TextStyle(
+                      color:
+                          Colors.white,
+
                       fontSize: 16,
+
                       fontWeight:
-                          FontWeight.bold,
+                          FontWeight
+                              .bold,
                     ),
                   ),
 
-                  const SizedBox(height: 4),
+                  const SizedBox(
+                      height: 4),
 
                   Text(
                     patient['problem'],
@@ -428,10 +348,14 @@ onTap: () {
                     maxLines: 1,
 
                     overflow:
-                        TextOverflow.ellipsis,
+                        TextOverflow
+                            .ellipsis,
 
-                    style: const TextStyle(
-                      color: Colors.white70,
+                    style:
+                        const TextStyle(
+                      color:
+                          Colors.white70,
+
                       fontSize: 13,
                     ),
                   ),
@@ -439,7 +363,8 @@ onTap: () {
               ),
             ),
 
-            const SizedBox(width: 10),
+            const SizedBox(
+                width: 10),
 
             Container(
               padding:
@@ -448,20 +373,26 @@ onTap: () {
                 vertical: 8,
               ),
 
-              decoration: BoxDecoration(
+              decoration:
+                  BoxDecoration(
                 color: Colors.green
-                    .withOpacity(0.15),
+                    .withOpacity(
+                        0.15),
 
                 borderRadius:
-                    BorderRadius.circular(14),
+                    BorderRadius.circular(
+                        14),
               ),
 
               child: const Text(
                 "View",
 
                 style: TextStyle(
-                  color: Colors.green,
-                  fontWeight: FontWeight.bold,
+                  color:
+                      Colors.green,
+
+                  fontWeight:
+                      FontWeight.bold,
                 ),
               ),
             ),
@@ -472,7 +403,8 @@ onTap: () {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(
+      BuildContext context) {
 
     return Scaffold(
       backgroundColor:
@@ -483,36 +415,28 @@ onTap: () {
         currentIndex: 2,
 
         onTap: (index) {},
-      ),
-
-      floatingActionButton:
-          FloatingActionButton(
-        backgroundColor: Colors.green,
-
-        onPressed: () {},
-
-        child: const Icon(
-          Icons.add,
-          color: Colors.white,
         ),
-      ),
 
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding:
+              const EdgeInsets.all(
+                  16),
 
           child: Column(
             crossAxisAlignment:
-                CrossAxisAlignment.start,
+                CrossAxisAlignment
+                    .start,
 
             children: [
 
               const CustomTopBar(
-                title: "MediCare HMS",
-           
+                title:
+                    "MediCare HMS",
               ),
 
-              const SizedBox(height: 28),
+              const SizedBox(
+                  height: 28),
 
               const Text(
                 "Patients",
@@ -520,51 +444,64 @@ onTap: () {
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 28,
-                  fontWeight: FontWeight.bold,
+                  fontWeight:
+                      FontWeight.bold,
                 ),
               ),
 
-              const SizedBox(height: 8),
+              const SizedBox(
+                  height: 8),
 
               const Text(
-                "Last 10 patient records",
+                "All connected patients",
 
                 style: TextStyle(
-                  color: Colors.white70,
+                  color:
+                      Colors.white70,
                   fontSize: 14,
                 ),
               ),
 
-              const SizedBox(height: 24),
+              const SizedBox(
+                  height: 24),
 
               TextField(
-                controller: searchController,
+                controller:
+                    searchController,
 
-                onChanged: searchPatients,
+                onChanged:
+                    searchPatients,
 
-                style: const TextStyle(
+                style:
+                    const TextStyle(
                   color: Colors.white,
                 ),
 
-                decoration: InputDecoration(
+                decoration:
+                    InputDecoration(
                   hintText:
                       "Search patient...",
 
                   hintStyle:
                       const TextStyle(
-                    color: Colors.white54,
+                    color:
+                        Colors.white54,
                   ),
 
-                  prefixIcon: const Icon(
+                  prefixIcon:
+                      const Icon(
                     Icons.search,
-                    color: Colors.white70,
+                    color:
+                        Colors.white70,
                   ),
 
                   filled: true,
 
-                  fillColor: Colors.white10,
+                  fillColor:
+                      Colors.white10,
 
-                  border: OutlineInputBorder(
+                  border:
+                      OutlineInputBorder(
                     borderRadius:
                         BorderRadius.circular(
                             18),
@@ -575,21 +512,54 @@ onTap: () {
                 ),
               ),
 
-              const SizedBox(height: 24),
+              const SizedBox(
+                  height: 24),
 
               Expanded(
-                child: ListView.builder(
-                  itemCount:
-                      filteredPatients.length,
 
-                  itemBuilder:
-                      (context, index) {
+                child: isLoading
 
-                    return patientCard(
-                      filteredPatients[index],
-                    );
-                  },
-                ),
+                    ? const Center(
+                        child:
+                            CircularProgressIndicator(),
+                      )
+
+                    : filteredPatients
+                            .isEmpty
+
+                        ? const Center(
+                            child: Text(
+                              "No Patients Found",
+
+                              style: TextStyle(
+                                color:
+                                    Colors.white,
+                              ),
+                            ),
+                          )
+
+                        : RefreshIndicator(
+                            onRefresh:
+                                getPatients,
+
+                            child:
+                                ListView.builder(
+
+                              itemCount:
+                                  filteredPatients
+                                      .length,
+
+                              itemBuilder:
+                                  (context,
+                                      index) {
+
+                                return patientCard(
+                                  filteredPatients[
+                                      index],
+                                );
+                              },
+                            ),
+                          ),
               ),
             ],
           ),

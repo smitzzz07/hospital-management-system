@@ -8,10 +8,7 @@ import 'complete_profile_screen.dart';
 import 'doctor_complete_profile_screen.dart';
 
 class AuthGate extends StatefulWidget {
-
-  const AuthGate({
-    super.key,
-  });
+  const AuthGate({super.key});
 
   @override
   State<AuthGate> createState() =>
@@ -23,22 +20,17 @@ class _AuthGateState
 
   @override
   void initState() {
-
     super.initState();
 
-    checkProfile();
+    checkUser();
   }
 
-  Future<void> checkProfile()
-  async {
+  Future<void> checkUser() async {
 
-    final authUser =
-        Supabase.instance.client
-            .auth.currentUser;
+    final user =
+        Supabase.instance.client.auth.currentUser;
 
-    if (authUser == null) {
-      return;
-    }
+    if (user == null) return;
 
     try {
 
@@ -48,106 +40,58 @@ class _AuthGateState
               .select()
               .eq(
                 'auth_id',
-                authUser.id,
+                user.id,
               )
-              .single();
+              .maybeSingle();
 
-      final role =
-          userData['role'];
+      if (userData == null) {
 
-      // ======================
-      // PATIENT FLOW
-      // ======================
+        debugPrint(
+          "USER DATA NOT FOUND",
+        );
 
-      if (role == "Patient") {
-
-        final patientData =
-            await Supabase
-                .instance.client
-                .from('patients')
-                .select()
-                .eq(
-                  'user_id',
-                  userData['id'],
-                )
-                .maybeSingle();
-
-        if (!mounted) return;
-
-        // COMPLETE PROFILE
-        if (patientData == null) {
-
-          Navigator.pushReplacement(
-            context,
-
-            MaterialPageRoute(
-              builder: (_) =>
-                  const CompleteProfileScreen(),
-            ),
-          );
-        }
-
-        // DASHBOARD
-        else {
-
-          Navigator.pushReplacement(
-            context,
-
-            MaterialPageRoute(
-              builder: (_) =>
-                  const PatientDashboardScreen(),
-            ),
-          );
-        }
+        return;
       }
 
-      // ======================
-      // DOCTOR FLOW
-      // ======================
+      final role =
+          userData['role']
+              .toString()
+              .toLowerCase();
 
-      else if (role == "Doctor") {
+      final userId =
+          userData['id'];
 
-        final doctorData =
-            await Supabase
-                .instance.client
+      debugPrint(
+        "ROLE => $role",
+      );
+
+      debugPrint(
+        "USER ID => $userId",
+      );
+
+      // =========================
+      // DOCTOR
+      // =========================
+      if (role == 'doctor') {
+
+        final doctor =
+            await Supabase.instance.client
                 .from('doctors')
                 .select()
                 .eq(
                   'user_id',
-                  userData['id'],
+                  userId,
                 )
                 .maybeSingle();
 
-        if (!mounted) return;
+        debugPrint(
+          "DOCTOR => $doctor",
+        );
 
-        // COMPLETE PROFILE
-        if (doctorData == null) {
+        // PROFILE EXISTS
+        if (doctor != null) {
 
-          Navigator.pushReplacement(
-            context,
-
-            MaterialPageRoute(
-              builder: (_) =>
-                  DoctorCompleteProfileScreen(
-
-                fullName:
-                    userData['full_name'] ??
-                        "",
-
-                email:
-                    userData['email'] ??
-                        "",
-
-                phone:
-                    userData['phone'] ??
-                        "",
-              ),
-            ),
-          );
-        }
-
-        // DASHBOARD
-        else {
+          if (!mounted) return;
 
           Navigator.pushReplacement(
             context,
@@ -157,13 +101,104 @@ class _AuthGateState
                   const DoctorDashboardScreen(),
             ),
           );
+
+          return;
         }
+
+        // PROFILE NOT EXISTS
+        if (!mounted) return;
+
+        Navigator.pushReplacement(
+          context,
+
+          MaterialPageRoute(
+            builder: (_) =>
+                DoctorCompleteProfileScreen(
+
+              fullName:
+                  userData['full_name'] ??
+                      "",
+
+              email:
+                  userData['email'] ??
+                      user.email ??
+                      "",
+
+              phone:
+                  userData['phone'] ??
+                      "",
+            ),
+          ),
+        );
+
+        return;
       }
-    }
 
-    catch (e) {
+      // =========================
+      // PATIENT
+      // =========================
+      final patient =
+          await Supabase.instance.client
+              .from('patients')
+              .select()
+              .eq(
+                'user_id',
+                userId,
+              )
+              .maybeSingle();
 
-      debugPrint(e.toString());
+      debugPrint(
+        "PATIENT => $patient",
+      );
+
+      // PROFILE EXISTS
+      if (patient != null) {
+
+        if (!mounted) return;
+
+        Navigator.pushReplacement(
+          context,
+
+          MaterialPageRoute(
+            builder: (_) =>
+                const PatientDashboardScreen(),
+          ),
+        );
+
+        return;
+      }
+
+      // PROFILE NOT EXISTS
+      if (!mounted) return;
+
+      Navigator.pushReplacement(
+        context,
+
+        MaterialPageRoute(
+          builder: (_) =>
+              CompleteProfileScreen(
+
+            fullName:
+                userData['full_name'] ??
+                    "",
+
+            email:
+                userData['email'] ??
+                    user.email ??
+                    "",
+
+            phone:
+                userData['phone'] ??
+                    "",
+          ),
+        ),
+      );
+
+    } catch (e) {
+
+      debugPrint(
+        "AUTH GATE ERROR => $e",
+      );
     }
   }
 
@@ -172,7 +207,7 @@ class _AuthGateState
 
     return const Scaffold(
       backgroundColor:
-          Color(0xff0F172A),
+          Color(0xff081018),
 
       body: Center(
         child:

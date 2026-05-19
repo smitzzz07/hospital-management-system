@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../widgets/custom_topbar.dart';
 import '../../../widgets/doctor_bottom_navbar.dart';
@@ -11,97 +13,300 @@ class DoctorAppointmentsScreen extends StatefulWidget {
       _DoctorAppointmentsScreenState();
 }
 
-class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen> {
-  List<Map<String, dynamic>> appointments = [
-    {
-      "name": "John Smith",
-      "issue": "Chest Pain Consultation",
-      "time": "09:30 AM",
-      "status": "pending",
-    },
-    {
-      "name": "Emma Watson",
-      "issue": "Routine Checkup",
-      "time": "10:00 AM",
-      "status": "pending",
-    },
-    {
-      "name": "Michael Brown",
-      "issue": "Diabetes Follow-up",
-      "time": "11:30 AM",
-      "status": "accepted",
-    },
-  ];
+class _DoctorAppointmentsScreenState
+    extends State<DoctorAppointmentsScreen> {
 
-  Widget appointmentCard(int index) {
-    final appointment = appointments[index];
+  List appointments = [];
 
-    Color statusColor = Colors.orange;
+  bool isLoading = true;
 
-    if (appointment['status'] == 'accepted') {
+  @override
+  void initState() {
+    super.initState();
+
+    getAppointments();
+  }
+
+  Future<void> getAppointments() async {
+
+    try {
+
+      final authUser =
+          Supabase.instance.client.auth.currentUser;
+
+      if (authUser == null) {
+        return;
+      }
+
+      final userData =
+          await Supabase.instance.client
+              .from('users')
+              .select()
+              .eq(
+                'auth_id',
+                authUser.id,
+              )
+              .single();
+
+      final doctor =
+          await Supabase.instance.client
+              .from('doctors')
+              .select()
+              .eq(
+                'user_id',
+                userData['id'],
+              )
+              .single();
+
+      final response =
+          await Supabase.instance.client
+              .from('appointments')
+              .select()
+              .eq(
+                'doctor_id',
+                doctor['id'],
+              )
+              .order(
+                'created_at',
+                ascending: false,
+              );
+
+      List updatedAppointments = [];
+
+      for (var appointment in response) {
+
+        final patient =
+            await Supabase.instance.client
+                .from('patients')
+                .select()
+                .eq(
+                  'id',
+                  appointment['patient_id'],
+                )
+                .maybeSingle();
+
+        appointment['patient_data'] =
+            patient;
+
+        updatedAppointments
+            .add(appointment);
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+
+        appointments =
+            updatedAppointments;
+
+        isLoading = false;
+      });
+
+    } catch (e) {
+
+      debugPrint(
+        "APPOINTMENT ERROR => $e",
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        isLoading = false;
+      });
+    }
+  }
+
+  Future<void> updateStatus(
+    dynamic appointmentId,
+    String status,
+  ) async {
+
+    try {
+
+      await Supabase.instance.client
+          .from('appointments')
+          .update({
+
+        "status": status,
+
+      }).eq(
+        'id',
+        appointmentId,
+      );
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+
+        SnackBar(
+          backgroundColor:
+              status == 'accepted'
+                  ? Colors.green
+                  : Colors.red,
+
+          content: Text(
+            "Appointment $status",
+          ),
+        ),
+      );
+
+      await getAppointments();
+
+    } catch (e) {
+
+      debugPrint(
+        "STATUS UPDATE ERROR => $e",
+      );
+    }
+  }
+
+  String formatDate(
+    String? date,
+  ) {
+
+    if (date == null) {
+      return "";
+    }
+
+    try {
+
+      final parsed =
+          DateTime.parse(date);
+
+      return DateFormat(
+        'dd MMM yyyy',
+      ).format(parsed);
+
+    } catch (e) {
+
+      return date;
+    }
+  }
+
+  Widget appointmentCard(
+    Map appointment,
+  ) {
+
+    final patient =
+        appointment['patient_data'];
+
+    final status =
+        appointment['status']
+            .toString()
+            .toLowerCase();
+
+    Color statusColor =
+        Colors.orange;
+
+    if (status == 'accepted') {
       statusColor = Colors.green;
     }
 
-    if (appointment['status'] == 'rejected') {
+    if (status == 'rejected') {
       statusColor = Colors.red;
     }
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
+      margin:
+          const EdgeInsets.only(
+        bottom: 18,
+      ),
 
-      padding: const EdgeInsets.all(16),
+      padding:
+          const EdgeInsets.all(18),
 
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.05),
+        color:
+            Colors.white.withOpacity(
+                0.05),
 
-        borderRadius: BorderRadius.circular(24),
+        borderRadius:
+            BorderRadius.circular(
+                24),
 
-        border: Border.all(color: Colors.white10),
+        border: Border.all(
+          color: Colors.white10,
+        ),
       ),
 
       child: Column(
         children: [
+
           Row(
             children: [
-              const CircleAvatar(
-                radius: 26,
-                backgroundColor: Colors.white24,
 
-                child: Icon(Icons.person, color: Colors.white),
+              CircleAvatar(
+                radius: 28,
+
+                backgroundColor:
+                    Colors.blue.shade200,
+
+                backgroundImage:
+                    patient != null &&
+                            patient[
+                                    'profile_image'] !=
+                                null
+                        ? NetworkImage(
+                            patient[
+                                'profile_image'],
+                          )
+                        : null,
+
+                child: patient == null ||
+                        patient[
+                                'profile_image'] ==
+                            null
+
+                    ? const Icon(
+                        Icons.person,
+                        color:
+                            Colors.white,
+                        size: 30,
+                      )
+
+                    : null,
               ),
 
-              const SizedBox(width: 14),
+              const SizedBox(
+                  width: 14),
 
               Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment:
+                      CrossAxisAlignment
+                          .start,
 
                   children: [
+
                     Text(
-                      appointment['name'],
+                      patient?[
+                              'full_name'] ??
+                          "Patient",
 
-                      maxLines: 1,
+                      style:
+                          const TextStyle(
+                        color:
+                            Colors.white,
 
-                      overflow: TextOverflow.ellipsis,
+                        fontSize: 17,
 
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
+                        fontWeight:
+                            FontWeight.bold,
                       ),
                     ),
 
-                    const SizedBox(height: 4),
+                    const SizedBox(
+                        height: 5),
 
                     Text(
-                      appointment['issue'],
+                      appointment[
+                              'reason'] ??
+                          "General Consultation",
 
-                      maxLines: 2,
+                      style:
+                          const TextStyle(
+                        color:
+                            Colors.white70,
 
-                      overflow: TextOverflow.ellipsis,
-
-                      style: const TextStyle(
-                        color: Colors.white70,
                         fontSize: 13,
                       ),
                     ),
@@ -109,26 +314,34 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen> {
                 ),
               ),
 
-              const SizedBox(width: 8),
-
               Container(
-                padding: const EdgeInsets.symmetric(
+                padding:
+                    const EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 8,
                 ),
 
-                decoration: BoxDecoration(
-                  color: statusColor.withOpacity(0.15),
+                decoration:
+                    BoxDecoration(
+                  color:
+                      statusColor.withOpacity(
+                          0.15),
 
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius:
+                      BorderRadius.circular(
+                          14),
                 ),
 
                 child: Text(
-                  appointment['status'],
+                  status.toUpperCase(),
 
                   style: TextStyle(
-                    color: statusColor,
-                    fontWeight: FontWeight.bold,
+                    color:
+                        statusColor,
+
+                    fontWeight:
+                        FontWeight.bold,
+
                     fontSize: 12,
                   ),
                 ),
@@ -140,35 +353,100 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen> {
 
           Row(
             children: [
+
               Expanded(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  padding:
+                      const EdgeInsets.all(
+                          14),
 
-                  decoration: BoxDecoration(
-                    color: Colors.white10,
+                  decoration:
+                      BoxDecoration(
+                    color:
+                        Colors.white10,
 
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius:
+                        BorderRadius.circular(
+                            16),
                   ),
 
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-
+                  child: Column(
                     children: [
-                      const Icon(
-                        Icons.access_time,
-                        color: Colors.white70,
-                        size: 18,
+
+                      Row(
+                        mainAxisAlignment:
+                            MainAxisAlignment
+                                .center,
+
+                        children: [
+
+                          const Icon(
+                            Icons.calendar_month,
+
+                            color:
+                                Colors.white70,
+
+                            size: 18,
+                          ),
+
+                          const SizedBox(
+                              width: 8),
+
+                          Text(
+                            formatDate(
+                              appointment[
+                                  'appointment_date'],
+                            ),
+
+                            style:
+                                const TextStyle(
+                              color:
+                                  Colors.white,
+
+                              fontWeight:
+                                  FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
 
-                      const SizedBox(width: 6),
+                      const SizedBox(
+                          height: 10),
 
-                      Text(
-                        appointment['time'],
+                      Row(
+                        mainAxisAlignment:
+                            MainAxisAlignment
+                                .center,
 
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        children: [
+
+                          const Icon(
+                            Icons.access_time,
+
+                            color:
+                                Colors.white70,
+
+                            size: 18,
+                          ),
+
+                          const SizedBox(
+                              width: 8),
+
+                          Text(
+                            appointment[
+                                    'appointment_time'] ??
+                                "",
+
+                            style:
+                                const TextStyle(
+                              color:
+                                  Colors.white,
+
+                              fontWeight:
+                                  FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -177,54 +455,93 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen> {
             ],
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
 
-          if (appointment['status'] == 'pending')
+          if (status == 'pending')
+
             Row(
               children: [
+
                 Expanded(
-                  child: ElevatedButton(
-                    onPressed: () {
-                      setState(() {
-                        appointments[index]['status'] = 'accepted';
-                      });
+                  child:
+                      ElevatedButton(
+                    onPressed: () async {
+
+                      await updateStatus(
+                        appointment['id'],
+                        'accepted',
+                      );
                     },
 
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.green,
+                    style:
+                        ElevatedButton.styleFrom(
+                      backgroundColor:
+                          Colors.green,
 
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      padding:
+                          const EdgeInsets.symmetric(
+                        vertical: 14,
+                      ),
 
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                      shape:
+                          RoundedRectangleBorder(
+                        borderRadius:
+                            BorderRadius.circular(
+                                16),
                       ),
                     ),
 
-                    child: const Text('Accept'),
+                    child: const Text(
+                      'Accept',
+
+                      style: TextStyle(
+                        color:
+                            Colors.white,
+                      ),
+                    ),
                   ),
                 ),
 
-                const SizedBox(width: 14),
+                const SizedBox(
+                    width: 14),
 
                 Expanded(
-                  child: ElevatedButton(
-                    onPressed: () {
-                      setState(() {
-                        appointments[index]['status'] = 'rejected';
-                      });
+                  child:
+                      ElevatedButton(
+                    onPressed: () async {
+
+                      await updateStatus(
+                        appointment['id'],
+                        'rejected',
+                      );
                     },
 
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.red,
+                    style:
+                        ElevatedButton.styleFrom(
+                      backgroundColor:
+                          Colors.red,
 
-                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      padding:
+                          const EdgeInsets.symmetric(
+                        vertical: 14,
+                      ),
 
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                      shape:
+                          RoundedRectangleBorder(
+                        borderRadius:
+                            BorderRadius.circular(
+                                16),
                       ),
                     ),
 
-                    child: const Text('Reject'),
+                    child: const Text(
+                      'Reject',
+
+                      style: TextStyle(
+                        color:
+                            Colors.white,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -236,12 +553,17 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xff081018),
 
-      bottomNavigationBar: DoctorBottomNavbar(
+    return Scaffold(
+      backgroundColor:
+          const Color(0xff081018),
+
+      bottomNavigationBar:
+          DoctorBottomNavbar(
         currentIndex: 1,
+
         onTap: (index) {
+
           if (index == 0) {
             Navigator.pop(context);
           }
@@ -250,18 +572,23 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen> {
 
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding:
+              const EdgeInsets.all(16),
 
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment:
+                CrossAxisAlignment
+                    .start,
 
             children: [
+
               const CustomTopBar(
-                title: 'MediCare HMS',
-          
+                title:
+                    'MediCare HMS',
               ),
 
-              const SizedBox(height: 28),
+              const SizedBox(
+                  height: 28),
 
               const Text(
                 'Appointments',
@@ -269,7 +596,8 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen> {
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 28,
-                  fontWeight: FontWeight.bold,
+                  fontWeight:
+                      FontWeight.bold,
                 ),
               ),
 
@@ -278,19 +606,58 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen> {
               const Text(
                 'Manage all patient appointments.',
 
-                style: TextStyle(color: Colors.white70, fontSize: 14),
+                style: TextStyle(
+                  color:
+                      Colors.white70,
+                  fontSize: 14,
+                ),
               ),
 
-              const SizedBox(height: 24),
+              const SizedBox(
+                  height: 24),
 
               Expanded(
-                child: ListView.builder(
-                  itemCount: appointments.length,
 
-                  itemBuilder: (context, index) {
-                    return appointmentCard(index);
-                  },
-                ),
+                child: isLoading
+
+                    ? const Center(
+                        child:
+                            CircularProgressIndicator(),
+                      )
+
+                    : appointments.isEmpty
+
+                        ? const Center(
+                            child: Text(
+                              "No Appointments Found",
+
+                              style: TextStyle(
+                                color:
+                                    Colors.white,
+                              ),
+                            ),
+                          )
+
+                        : RefreshIndicator(
+                            onRefresh:
+                                getAppointments,
+
+                            child:
+                                ListView.builder(
+
+                              itemCount:
+                                  appointments.length,
+
+                              itemBuilder:
+                                  (context,
+                                      index) {
+
+                                return appointmentCard(
+                                  appointments[index],
+                                );
+                              },
+                            ),
+                          ),
               ),
             ],
           ),

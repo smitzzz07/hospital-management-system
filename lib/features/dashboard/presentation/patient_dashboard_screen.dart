@@ -1,10 +1,144 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../../../widgets/custom_topbar.dart';
 import '../../../widgets/custom_bottom_navbar.dart';
 import 'doctor_list_screen.dart';
 
-class PatientDashboardScreen extends StatelessWidget {
+class PatientDashboardScreen extends StatefulWidget {
   const PatientDashboardScreen({super.key});
+
+  @override
+  State<PatientDashboardScreen> createState() =>
+      _PatientDashboardScreenState();
+}
+
+class _PatientDashboardScreenState
+    extends State<PatientDashboardScreen> {
+
+  Map<String, dynamic>? appointment;
+
+  bool isLoadingAppointment = true;
+
+  int reportsCount = 0;
+
+  bool isLoadingReports = true;
+
+  @override
+  void initState() {
+    super.initState();
+
+    getAppointment();
+
+    getReportsCount();
+  }
+
+  Future<void> getAppointment() async {
+
+    try {
+
+      final user =
+          Supabase.instance.client.auth.currentUser;
+
+      if (user == null) return;
+
+      final userData =
+          await Supabase.instance.client
+              .from('users')
+              .select()
+              .eq('auth_id', user.id)
+              .single();
+
+      final patient =
+          await Supabase.instance.client
+              .from('patients')
+              .select()
+              .eq('user_id', userData['id'])
+              .single();
+
+      final response =
+          await Supabase.instance.client
+              .from('appointments')
+              .select('''
+                *,
+                doctors (
+                  full_name,
+                  specialization,
+                  profile_image
+                )
+              ''')
+              .eq(
+                'patient_id',
+                patient['id'],
+              )
+              .order(
+                'created_at',
+                ascending: false,
+              )
+              .limit(1)
+              .maybeSingle();
+
+      setState(() {
+
+        appointment = response;
+
+        isLoadingAppointment = false;
+      });
+
+    } catch (e) {
+
+      setState(() {
+        isLoadingAppointment = false;
+      });
+    }
+  }
+
+  Future<void> getReportsCount() async {
+
+    try {
+
+      final user =
+          Supabase.instance.client.auth.currentUser;
+
+      if (user == null) return;
+
+      final userData =
+          await Supabase.instance.client
+              .from('users')
+              .select()
+              .eq('auth_id', user.id)
+              .single();
+
+      final patient =
+          await Supabase.instance.client
+              .from('patients')
+              .select()
+              .eq('user_id', userData['id'])
+              .single();
+
+      final reports =
+          await Supabase.instance.client
+              .from('reports')
+              .select()
+              .eq(
+                'patient_id',
+                patient['id'],
+              );
+
+      setState(() {
+
+        reportsCount = reports.length;
+
+        isLoadingReports = false;
+      });
+
+    } catch (e) {
+
+      setState(() {
+        isLoadingReports = false;
+      });
+    }
+  }
 
   Widget statCard(
     String title,
@@ -12,13 +146,15 @@ class PatientDashboardScreen extends StatelessWidget {
     IconData icon,
     Color color,
   ) {
+
     return Container(
       padding: const EdgeInsets.all(14),
 
       decoration: BoxDecoration(
         color: Colors.white.withOpacity(0.06),
 
-        borderRadius: BorderRadius.circular(22),
+        borderRadius:
+            BorderRadius.circular(22),
 
         border: Border.all(
           color: Colors.white10,
@@ -32,13 +168,16 @@ class PatientDashboardScreen extends StatelessWidget {
         children: [
 
           Container(
-            padding: const EdgeInsets.all(12),
+            padding:
+                const EdgeInsets.all(12),
 
             decoration: BoxDecoration(
-              color: color.withOpacity(0.15),
+              color:
+                  color.withOpacity(0.15),
 
               borderRadius:
-                  BorderRadius.circular(16),
+                  BorderRadius.circular(
+                      16),
             ),
 
             child: Icon(
@@ -55,12 +194,14 @@ class PatientDashboardScreen extends StatelessWidget {
 
             maxLines: 1,
 
-            overflow: TextOverflow.ellipsis,
+            overflow:
+                TextOverflow.ellipsis,
 
             style: const TextStyle(
               color: Colors.white,
               fontSize: 22,
-              fontWeight: FontWeight.bold,
+              fontWeight:
+                  FontWeight.bold,
             ),
           ),
 
@@ -73,7 +214,8 @@ class PatientDashboardScreen extends StatelessWidget {
 
             maxLines: 2,
 
-            overflow: TextOverflow.ellipsis,
+            overflow:
+                TextOverflow.ellipsis,
 
             style: const TextStyle(
               color: Colors.white70,
@@ -91,11 +233,13 @@ class PatientDashboardScreen extends StatelessWidget {
     IconData icon,
     Color color,
   ) {
+
     return Container(
       padding: const EdgeInsets.all(16),
 
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius:
+            BorderRadius.circular(24),
 
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -119,13 +263,17 @@ class PatientDashboardScreen extends StatelessWidget {
         children: [
 
           Container(
-            padding: const EdgeInsets.all(12),
+            padding:
+                const EdgeInsets.all(12),
 
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.08),
+              color:
+                  Colors.white.withOpacity(
+                      0.08),
 
               borderRadius:
-                  BorderRadius.circular(16),
+                  BorderRadius.circular(
+                      16),
             ),
 
             child: Icon(
@@ -142,12 +290,14 @@ class PatientDashboardScreen extends StatelessWidget {
 
             maxLines: 1,
 
-            overflow: TextOverflow.ellipsis,
+            overflow:
+                TextOverflow.ellipsis,
 
             style: const TextStyle(
               color: Colors.white,
               fontSize: 16,
-              fontWeight: FontWeight.bold,
+              fontWeight:
+                  FontWeight.bold,
             ),
           ),
 
@@ -158,7 +308,8 @@ class PatientDashboardScreen extends StatelessWidget {
 
             maxLines: 3,
 
-            overflow: TextOverflow.ellipsis,
+            overflow:
+                TextOverflow.ellipsis,
 
             style: const TextStyle(
               color: Colors.white70,
@@ -172,73 +323,177 @@ class PatientDashboardScreen extends StatelessWidget {
   }
 
   Widget appointmentCard() {
+
+    if (isLoadingAppointment) {
+
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(20),
+          child:
+              CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    if (appointment == null) {
+
+      return Container(
+        margin:
+            const EdgeInsets.only(top: 10),
+
+        padding: const EdgeInsets.all(
+            20),
+
+        decoration: BoxDecoration(
+          color:
+              Colors.white.withOpacity(
+                  0.06),
+
+          borderRadius:
+              BorderRadius.circular(24),
+        ),
+
+        child: const Center(
+          child: Column(
+            children: [
+
+              Icon(
+                Icons.calendar_month,
+                color: Colors.white54,
+                size: 40,
+              ),
+
+              SizedBox(height: 12),
+
+              Text(
+                "No Appointment Yet",
+
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight:
+                      FontWeight.bold,
+                ),
+              ),
+
+              SizedBox(height: 6),
+
+              Text(
+                "Book your first appointment",
+
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final doctor =
+        appointment!['doctors'];
+
     return Container(
-      margin: const EdgeInsets.only(top: 10),
+      margin:
+          const EdgeInsets.only(top: 10),
 
       padding: const EdgeInsets.all(16),
 
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.06),
+        color:
+            Colors.white.withOpacity(
+                0.06),
 
-        borderRadius: BorderRadius.circular(24),
+        borderRadius:
+            BorderRadius.circular(24),
       ),
 
       child: Row(
         children: [
 
-          const CircleAvatar(
+          CircleAvatar(
             radius: 26,
 
-            backgroundColor: Colors.white24,
+            backgroundColor:
+                Colors.white24,
 
-            child: Icon(
-              Icons.person,
-              color: Colors.white,
-            ),
+            backgroundImage:
+                doctor['profile_image'] !=
+                        null
+                    ? NetworkImage(
+                        doctor[
+                            'profile_image'],
+                      )
+                    : null,
+
+            child: doctor[
+                        'profile_image'] ==
+                    null
+                ? const Icon(
+                    Icons.person,
+                    color: Colors.white,
+                  )
+                : null,
           ),
 
           const SizedBox(width: 12),
 
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment:
-                  CrossAxisAlignment.start,
+                  CrossAxisAlignment
+                      .start,
 
               children: [
 
                 Text(
-                  'Dr. Sarah Johnson',
+                  'Dr. ${doctor['full_name']}',
 
                   maxLines: 1,
 
-                  overflow: TextOverflow.ellipsis,
+                  overflow:
+                      TextOverflow
+                          .ellipsis,
 
-                  style: TextStyle(
+                  style:
+                      const TextStyle(
                     color: Colors.white,
                     fontSize: 15,
-                    fontWeight: FontWeight.bold,
+                    fontWeight:
+                        FontWeight.bold,
                   ),
                 ),
 
-                SizedBox(height: 4),
+                const SizedBox(height: 4),
 
                 Text(
-                  'Cardiologist',
+                  doctor[
+                          'specialization'] ??
+                      '',
 
-                  style: TextStyle(
-                    color: Colors.white70,
+                  style:
+                      const TextStyle(
+                    color:
+                        Colors.white70,
                     fontSize: 13,
                   ),
                 ),
 
-                SizedBox(height: 5),
+                const SizedBox(height: 5),
 
                 Text(
-                  'Today • 04:30 PM',
+                  appointment![
+                              'appointment_date']
+                          ?.toString() ??
+                      "",
 
-                  style: TextStyle(
+                  style:
+                      const TextStyle(
                     color: Colors.blue,
-                    fontWeight: FontWeight.w600,
+                    fontWeight:
+                        FontWeight.w600,
                     fontSize: 13,
                   ),
                 ),
@@ -249,16 +504,20 @@ class PatientDashboardScreen extends StatelessWidget {
           const SizedBox(width: 8),
 
           Container(
-            padding: const EdgeInsets.symmetric(
+            padding:
+                const EdgeInsets.symmetric(
               horizontal: 12,
               vertical: 8,
             ),
 
             decoration: BoxDecoration(
-              color: Colors.blue.withOpacity(0.15),
+              color:
+                  Colors.blue.withOpacity(
+                      0.15),
 
               borderRadius:
-                  BorderRadius.circular(12),
+                  BorderRadius.circular(
+                      12),
             ),
 
             child: const Text(
@@ -266,7 +525,8 @@ class PatientDashboardScreen extends StatelessWidget {
 
               style: TextStyle(
                 color: Colors.blue,
-                fontWeight: FontWeight.bold,
+                fontWeight:
+                    FontWeight.bold,
                 fontSize: 13,
               ),
             ),
@@ -282,14 +542,17 @@ class PatientDashboardScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor:
           const Color(0xff081018),
-          bottomNavigationBar: CustomBottomNavbar(
-    currentIndex: 0,
-    onTap: (index) {},
-  ),
+
+      bottomNavigationBar:
+          CustomBottomNavbar(
+        currentIndex: 0,
+        onTap: (index) {},
+      ),
 
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
+          padding:
+              const EdgeInsets.all(16),
 
           child: Column(
             crossAxisAlignment:
@@ -299,7 +562,6 @@ class PatientDashboardScreen extends StatelessWidget {
 
               const CustomTopBar(
                 title: "CarePoint",
-               
               ),
 
               const SizedBox(height: 24),
@@ -307,13 +569,17 @@ class PatientDashboardScreen extends StatelessWidget {
               Container(
                 width: double.infinity,
 
-                padding: const EdgeInsets.all(22),
+                padding:
+                    const EdgeInsets.all(
+                        22),
 
                 decoration: BoxDecoration(
                   borderRadius:
-                      BorderRadius.circular(28),
+                      BorderRadius.circular(
+                          28),
 
-                  gradient: const LinearGradient(
+                  gradient:
+                      const LinearGradient(
                     colors: [
                       Color(0xff2563EB),
                       Color(0xff1E40AF),
@@ -323,7 +589,8 @@ class PatientDashboardScreen extends StatelessWidget {
 
                 child: const Column(
                   crossAxisAlignment:
-                      CrossAxisAlignment.start,
+                      CrossAxisAlignment
+                          .start,
 
                   children: [
 
@@ -331,7 +598,8 @@ class PatientDashboardScreen extends StatelessWidget {
                       'Your Health Score',
 
                       style: TextStyle(
-                        color: Colors.white70,
+                        color:
+                            Colors.white70,
                         fontSize: 14,
                       ),
                     ),
@@ -344,7 +612,8 @@ class PatientDashboardScreen extends StatelessWidget {
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: 48,
-                        fontWeight: FontWeight.bold,
+                        fontWeight:
+                            FontWeight.bold,
                       ),
                     ),
 
@@ -374,7 +643,9 @@ class PatientDashboardScreen extends StatelessWidget {
                     Expanded(
                       child: statCard(
                         'Appointments',
-                        '12',
+                        appointment == null
+                            ? '0'
+                            : '1',
                         Icons.calendar_month,
                         Colors.blue,
                       ),
@@ -385,7 +656,8 @@ class PatientDashboardScreen extends StatelessWidget {
                     Expanded(
                       child: statCard(
                         'Reports',
-                        '08',
+                        reportsCount
+                            .toString(),
                         Icons.monitor_heart,
                         Colors.red,
                       ),
@@ -402,7 +674,8 @@ class PatientDashboardScreen extends StatelessWidget {
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 22,
-                  fontWeight: FontWeight.bold,
+                  fontWeight:
+                      FontWeight.bold,
                 ),
               ),
 
@@ -416,7 +689,8 @@ class PatientDashboardScreen extends StatelessWidget {
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 22,
-                  fontWeight: FontWeight.bold,
+                  fontWeight:
+                      FontWeight.bold,
                 ),
               ),
 
@@ -438,26 +712,26 @@ class PatientDashboardScreen extends StatelessWidget {
 
                 children: [
 
-                 GestureDetector(
-  onTap: () {
+                  GestureDetector(
+                    onTap: () {
 
-    Navigator.push(
-      context,
+                      Navigator.push(
+                        context,
 
-      MaterialPageRoute(
-        builder: (_) =>
-            const DoctorListScreen(),
-      ),
-    );
-  },
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              const DoctorListScreen(),
+                        ),
+                      );
+                    },
 
-  child: featureCard(
-    'Doctors',
-    'Find specialist doctors instantly.',
-    Icons.medical_services,
-    Colors.green,
-  ),
-),
+                    child: featureCard(
+                      'Doctors',
+                      'Find specialist doctors instantly.',
+                      Icons.medical_services,
+                      Colors.green,
+                    ),
+                  ),
 
                   featureCard(
                     'Reports',

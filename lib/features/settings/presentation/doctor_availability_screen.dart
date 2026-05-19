@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../../widgets/custom_topbar.dart';
+import '../../../widgets/doctor_bottom_navbar.dart';
 
 class DoctorAvailabilityScreen extends StatefulWidget {
   const DoctorAvailabilityScreen({super.key});
@@ -11,253 +15,300 @@ class DoctorAvailabilityScreen extends StatefulWidget {
 class _DoctorAvailabilityScreenState
     extends State<DoctorAvailabilityScreen> {
 
+  bool isLoading = false;
+
   final List<Map<String, dynamic>>
       weeklySchedule = [
 
     {
       "day": "Monday",
+      "enabled": true,
       "slots": [
         {
-          "start": "9:00 AM",
-          "end": "1:00 PM",
-        },
-        {
-          "start": "2:00 PM",
-          "end": "6:00 PM",
+          "start": "09:00 AM",
+          "end": "12:00 PM",
         },
       ],
     },
 
     {
       "day": "Tuesday",
+      "enabled": true,
       "slots": [
         {
-          "start": "9:00 AM",
-          "end": "1:00 PM",
-        },
-        {
-          "start": "2:00 PM",
-          "end": "6:00 PM",
+          "start": "09:00 AM",
+          "end": "12:00 PM",
         },
       ],
     },
 
     {
       "day": "Wednesday",
+      "enabled": true,
       "slots": [
         {
-          "start": "9:00 AM",
-          "end": "1:00 PM",
+          "start": "09:00 AM",
+          "end": "12:00 PM",
         },
       ],
     },
 
     {
       "day": "Thursday",
+      "enabled": true,
       "slots": [
         {
-          "start": "9:00 AM",
-          "end": "1:00 PM",
+          "start": "09:00 AM",
+          "end": "12:00 PM",
         },
       ],
     },
 
     {
       "day": "Friday",
+      "enabled": true,
       "slots": [
         {
-          "start": "9:00 AM",
-          "end": "1:00 PM",
+          "start": "09:00 AM",
+          "end": "12:00 PM",
         },
       ],
     },
 
     {
       "day": "Saturday",
+      "enabled": false,
       "slots": [],
     },
 
     {
       "day": "Sunday",
+      "enabled": false,
       "slots": [],
     },
   ];
 
-  bool showCopyBox = false;
+  final List<String> timeOptions = [
 
-  int selectedDayIndex = 0;
+    "08:00 AM",
+    "08:30 AM",
 
-  List<bool> selectedDays =
-      List.generate(7, (index) => false);
+    "09:00 AM",
+    "09:30 AM",
 
-  Widget timeBox(String text) {
+    "10:00 AM",
+    "10:30 AM",
 
-    return Container(
-      width: 74,
-      height: 42,
+    "11:00 AM",
+    "11:30 AM",
 
-      alignment: Alignment.center,
+    "12:00 PM",
+    "12:30 PM",
 
-      decoration: BoxDecoration(
-        color: const Color(0xff0F172A),
+    "01:00 PM",
+    "01:30 PM",
 
-        borderRadius:
-            BorderRadius.circular(12),
+    "02:00 PM",
+    "02:30 PM",
 
-        border: Border.all(
-          color: Colors.white10,
+    "03:00 PM",
+    "03:30 PM",
+
+    "04:00 PM",
+    "04:30 PM",
+
+    "05:00 PM",
+    "05:30 PM",
+
+    "06:00 PM",
+    "06:30 PM",
+
+    "07:00 PM",
+  ];
+
+  Future<void> saveAvailability() async {
+
+    try {
+
+      setState(() {
+        isLoading = true;
+      });
+
+      final authUser =
+          Supabase.instance.client
+              .auth.currentUser;
+
+      if (authUser == null) {
+        return;
+      }
+
+      final userData =
+          await Supabase.instance.client
+              .from('users')
+              .select()
+              .eq(
+                'auth_id',
+                authUser.id,
+              )
+              .single();
+
+      final doctor =
+          await Supabase.instance.client
+              .from('doctors')
+              .select()
+              .eq(
+                'user_id',
+                userData['id'],
+              )
+              .single();
+
+      await Supabase.instance.client
+          .from('doctor_availability')
+          .delete()
+          .eq(
+            'doctor_id',
+            doctor['id'],
+          );
+
+      for (var schedule
+          in weeklySchedule) {
+
+        if (schedule['enabled'] == false) {
+          continue;
+        }
+
+        final slots =
+            schedule['slots'];
+
+        for (var slot in slots) {
+
+          await Supabase.instance.client
+              .from(
+                  'doctor_availability')
+              .insert({
+
+            "doctor_id":
+                doctor['id'],
+
+            "day":
+                schedule['day'],
+
+            "start_time":
+                slot['start'],
+
+            "end_time":
+                slot['end'],
+          });
+        }
+      }
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+
+        const SnackBar(
+          backgroundColor:
+              Colors.green,
+
+          content: Text(
+            "Availability saved successfully",
+          ),
         ),
-      ),
+      );
 
-      child: Text(
-        text,
+    } catch (e) {
 
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 10,
-          fontWeight: FontWeight.w500,
+      ScaffoldMessenger.of(context)
+          .showSnackBar(
+
+        SnackBar(
+          backgroundColor:
+              Colors.red,
+
+          content:
+              Text(e.toString()),
         ),
-      ),
-    );
+      );
+
+    } finally {
+
+      setState(() {
+        isLoading = false;
+      });
+    }
   }
 
-  Widget actionButton({
-    required IconData icon,
-    required Color color,
-    required VoidCallback onTap,
+  Widget timeDropdown({
+    required String value,
+    required Function(String?) onChanged,
   }) {
 
-    return GestureDetector(
-      onTap: onTap,
-
-      child: Container(
-        width: 34,
-        height: 34,
-
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.12),
-
-          borderRadius:
-              BorderRadius.circular(10),
-        ),
-
-        child: Icon(
-          icon,
-          color: color,
-          size: 16,
-        ),
-      ),
-    );
-  }
-
-  Widget slotRow(
-    int dayIndex,
-    int slotIndex,
-    Map<String, dynamic> slot,
-  ) {
-
-    return Padding(
-      padding: const EdgeInsets.only(
-        bottom: 10,
-      ),
-
-      child: Row(
-        children: [
-
-          Expanded(
-            child: Row(
-              children: [
-
-                timeBox(
-                  slot['start'],
-                ),
-
-                const Padding(
-                  padding:
-                      EdgeInsets.symmetric(
-                    horizontal: 4,
-                  ),
-
-                  child: Text(
-                    "-",
-
-                    style: TextStyle(
-                      color:
-                          Colors.white70,
-                    ),
-                  ),
-                ),
-
-                timeBox(
-                  slot['end'],
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(width: 8),
-
-          actionButton(
-            icon: Icons.delete_outline,
-            color: Colors.red,
-
-            onTap: () {
-
-              setState(() {
-
-                weeklySchedule[dayIndex]
-                        ['slots']
-                    .removeAt(slotIndex);
-              });
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  void applyCopiedSchedule() {
-
-    final copiedSlots =
-        List<Map<String, dynamic>>.from(
-      weeklySchedule[selectedDayIndex]
-          ['slots'],
-    );
-
-    for (int i = 0;
-        i < selectedDays.length;
-        i++) {
-
-      if (selectedDays[i]) {
-
-        weeklySchedule[i]['slots'] =
-            List<Map<String, dynamic>>.from(
-          copiedSlots,
-        );
-      }
-    }
-
-    setState(() {
-
-      showCopyBox = false;
-
-      selectedDays =
-          List.generate(7, (index) => false);
-    });
-  }
-
-  Widget copyPopup() {
-
     return Container(
-      width: 220,
-
-      padding: const EdgeInsets.all(18),
+      padding:
+          const EdgeInsets.symmetric(
+        horizontal: 14,
+      ),
 
       decoration: BoxDecoration(
-        color: const Color(0xff111827),
+        color: Colors.white10,
 
         borderRadius:
-            BorderRadius.circular(22),
+            BorderRadius.circular(16),
+      ),
+
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+
+          value: value,
+
+          isExpanded: true,
+
+          dropdownColor:
+              const Color(0xff111827),
+
+          style: const TextStyle(
+            color: Colors.white,
+          ),
+
+          items: timeOptions.map(
+            (time) {
+
+              return DropdownMenuItem(
+                value: time,
+
+                child: Text(time),
+              );
+            },
+          ).toList(),
+
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+
+  Widget dayCard(
+    Map<String, dynamic> schedule,
+    int dayIndex,
+  ) {
+
+    return Container(
+      margin:
+          const EdgeInsets.only(
+        bottom: 18,
+      ),
+
+      padding:
+          const EdgeInsets.all(18),
+
+      decoration: BoxDecoration(
+        color:
+            Colors.white.withOpacity(
+                0.05),
+
+        borderRadius:
+            BorderRadius.circular(24),
 
         border: Border.all(
           color: Colors.white10,
@@ -265,324 +316,269 @@ class _DoctorAvailabilityScreenState
       ),
 
       child: Column(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
-
         children: [
 
-          const Text(
-            "Copy hours to...",
+          Row(
+            children: [
 
-            style: TextStyle(
-              color: Colors.white70,
-              fontSize: 15,
-            ),
-          ),
+              Expanded(
+                child: Text(
+                  schedule['day'],
 
-          const SizedBox(height: 12),
-
-          ...List.generate(
-            weeklySchedule.length,
-            (index) {
-
-              return Theme(
-                data: ThemeData(
-                  unselectedWidgetColor:
-                      Colors.white54,
-                ),
-
-                child: CheckboxListTile(
-                  dense: true,
-
-                  activeColor: Colors.white,
-
-                  checkColor: Colors.black,
-
-                  contentPadding:
-                      EdgeInsets.zero,
-
-                  controlAffinity:
-                      ListTileControlAffinity
-                          .leading,
-
-                  value:
-                      selectedDays[index],
-
-                  onChanged: (value) {
-
-                    setState(() {
-
-                      selectedDays[index] =
-                          value!;
-                    });
-                  },
-
-                  title: Text(
-                    weeklySchedule[index]
-                        ['day'],
-
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 14,
-                    ),
+                  style:
+                      const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight:
+                        FontWeight.bold,
                   ),
                 ),
-              );
-            },
-          ),
-
-          const SizedBox(height: 12),
-
-          SizedBox(
-            width: double.infinity,
-            height: 46,
-
-            child: ElevatedButton(
-              onPressed:
-                  applyCopiedSchedule,
-
-              style:
-                  ElevatedButton.styleFrom(
-                backgroundColor:
-                    Colors.black,
-
-                shape:
-                    RoundedRectangleBorder(
-                  borderRadius:
-                      BorderRadius.circular(
-                          14),
-                ),
               ),
 
-              child: const Text(
-                "Apply",
+              Switch(
+                value:
+                    schedule['enabled'],
 
-                style: TextStyle(
-                  color: Colors.white,
-                ),
+                activeColor:
+                    Colors.blue,
+
+                onChanged: (value) {
+
+                  setState(() {
+
+                    weeklySchedule[
+                        dayIndex]['enabled'] = value;
+
+                    if (value &&
+                        weeklySchedule[
+                                dayIndex]['slots']
+                            .isEmpty) {
+
+                      weeklySchedule[
+                          dayIndex]['slots'] = [
+
+                        {
+                          "start": "09:00 AM",
+                          "end": "12:00 PM",
+                        },
+                      ];
+                    }
+                  });
+                },
+              ),
+            ],
+          ),
+
+          if (schedule['enabled'])
+
+            Column(
+              children: List.generate(
+                schedule['slots'].length,
+                (slotIndex) {
+
+                  final slot =
+                      schedule['slots']
+                          [slotIndex];
+
+                  return Container(
+                    margin:
+                        const EdgeInsets.only(
+                      top: 16,
+                    ),
+
+                    padding:
+                        const EdgeInsets.all(16),
+
+                    decoration:
+                        BoxDecoration(
+                      color:
+                          Colors.white10,
+
+                      borderRadius:
+                          BorderRadius.circular(
+                              18),
+                    ),
+
+                    child: Column(
+                      children: [
+
+                        Row(
+                          children: [
+
+                            const Icon(
+                              Icons.access_time,
+                              color:
+                                  Colors.white70,
+                            ),
+
+                            const SizedBox(width: 10),
+
+                            const Text(
+                              "Available Time",
+
+                              style: TextStyle(
+                                color:
+                                    Colors.white,
+                                fontWeight:
+                                    FontWeight.w600,
+                              ),
+                            ),
+
+                            const Spacer(),
+
+                            if (schedule['slots']
+                                    .length >
+                                1)
+
+                              GestureDetector(
+                                onTap: () {
+
+                                  setState(() {
+
+                                    weeklySchedule[
+                                            dayIndex]
+                                        ['slots']
+                                        .removeAt(
+                                            slotIndex);
+                                  });
+                                },
+
+                                child: const Icon(
+                                  Icons.delete,
+                                  color: Colors.red,
+                                ),
+                              ),
+                          ],
+                        ),
+
+                        const SizedBox(height: 18),
+
+                        Row(
+                          children: [
+
+                            Expanded(
+                              child:
+                                  timeDropdown(
+                                value:
+                                    slot['start'],
+
+                                onChanged:
+                                    (value) {
+
+                                  setState(() {
+
+                                    weeklySchedule[
+                                            dayIndex]
+                                        ['slots']
+                                        [slotIndex]['start'] = value;
+                                  });
+                                },
+                              ),
+                            ),
+
+                            const SizedBox(width: 14),
+
+                            const Text(
+                              "to",
+
+                              style: TextStyle(
+                                color:
+                                    Colors.white70,
+                              ),
+                            ),
+
+                            const SizedBox(width: 14),
+
+                            Expanded(
+                              child:
+                                  timeDropdown(
+                                value:
+                                    slot['end'],
+
+                                onChanged:
+                                    (value) {
+
+                                  setState(() {
+
+                                    weeklySchedule[
+                                            dayIndex]
+                                        ['slots']
+                                        [slotIndex]['end'] = value;
+                                  });
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                },
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
 
-  Widget scheduleCard(
-    BuildContext context,
-    int index,
-    Map<String, dynamic> data,
-  ) {
+          if (schedule['enabled'])
 
-    List slots = data['slots'];
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        vertical: 18,
-      ),
-
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            color:
-                Colors.white.withOpacity(
-                    0.08),
-          ),
-        ),
-      ),
-
-      child: Row(
-        crossAxisAlignment:
-            CrossAxisAlignment.start,
-
-        children: [
-
-          // DAY NAME
-          SizedBox(
-            width: 62,
-
-            child: Padding(
+            Padding(
               padding:
                   const EdgeInsets.only(
-                top: 10,
+                top: 16,
               ),
 
-              child: Text(
-                data['day'],
+              child: SizedBox(
+                width: double.infinity,
 
-                maxLines: 1,
-
-                overflow:
-                    TextOverflow.ellipsis,
-
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight:
-                      FontWeight.bold,
-                ),
-              ),
-            ),
-          ),
-
-          const SizedBox(width: 8),
-
-          // SLOT SECTION
-          Expanded(
-            child: Column(
-              crossAxisAlignment:
-                  CrossAxisAlignment
-                      .start,
-
-              children: [
-
-                if (slots.isEmpty)
-                  const Padding(
-                    padding:
-                        EdgeInsets.only(
-                      top: 10,
-                    ),
-
-                    child: Text(
-                      "Unavailable",
-
-                      style: TextStyle(
-                        color:
-                            Colors.white54,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-
-                if (slots.isNotEmpty)
-                  Column(
-                    children:
-                        List.generate(
-                      slots.length,
-
-                      (slotIndex) {
-
-                        return slotRow(
-                          index,
-                          slotIndex,
-                          slots[
-                              slotIndex],
-                        );
-                      },
-                    ),
-                  ),
-              ],
-            ),
-          ),
-
-          const SizedBox(width: 8),
-
-          // RIGHT BUTTONS
-          SizedBox(
-            width: 42,
-
-            child: Column(
-              children: [
-
-                actionButton(
-                  icon: Icons.add,
-                  color: Colors.green,
-
-                  onTap: () {
+                child: OutlinedButton.icon(
+                  onPressed: () {
 
                     setState(() {
 
-                      slots.add({
-                        "start":
-                            "9:00 AM",
-                        "end":
-                            "5:00 PM",
+                      weeklySchedule[
+                          dayIndex]['slots']
+                          .add({
+
+                        "start": "09:00 AM",
+                        "end": "12:00 PM",
                       });
                     });
                   },
-                ),
 
-                const SizedBox(height: 12),
-
-                actionButton(
-                  icon: Icons.copy_rounded,
-                  color: Colors.blue,
-
-                  onTap: () {
-
-                    setState(() {
-
-                      selectedDayIndex =
-                          index;
-
-                      showCopyBox =
-                          !showCopyBox;
-                    });
-                  },
-                ),
-
-                const SizedBox(height: 12),
-
-                SizedBox(
-                  width: 42,
-                  height: 34,
-
-                  child: ElevatedButton(
-                    onPressed: () {
-
-                      ScaffoldMessenger.of(
-                              context)
-                          .showSnackBar(
-
-                        SnackBar(
-                          backgroundColor:
-                              Colors.green,
-
-                          behavior:
-                              SnackBarBehavior
-                                  .floating,
-
-                          content: Text(
-                            "${data['day']} schedule applied",
-                          ),
-                        ),
-                      );
-                    },
-
-                    style:
-                        ElevatedButton
-                            .styleFrom(
-                      padding:
-                          EdgeInsets.zero,
-
-                      backgroundColor:
-                          Colors.white,
-
-                      shape:
-                          RoundedRectangleBorder(
-                        borderRadius:
-                            BorderRadius
-                                .circular(
-                                    10),
-                      ),
+                  style:
+                      OutlinedButton.styleFrom(
+                    side: const BorderSide(
+                      color: Colors.blue,
                     ),
 
-                    child: const Text(
-                      "OK",
+                    padding:
+                        const EdgeInsets.symmetric(
+                      vertical: 14,
+                    ),
 
-                      style: TextStyle(
-                        color:
-                            Colors.black,
-                        fontSize: 10,
-                        fontWeight:
-                            FontWeight.bold,
-                      ),
+                    shape:
+                        RoundedRectangleBorder(
+                      borderRadius:
+                          BorderRadius.circular(
+                              16),
+                    ),
+                  ),
+
+                  icon: const Icon(
+                    Icons.add,
+                    color: Colors.blue,
+                  ),
+
+                  label: const Text(
+                    "Add Time Slot",
+
+                    style: TextStyle(
+                      color: Colors.blue,
+                      fontWeight:
+                          FontWeight.bold,
                     ),
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -595,134 +591,114 @@ class _DoctorAvailabilityScreenState
       backgroundColor:
           const Color(0xff081018),
 
+      bottomNavigationBar:
+          DoctorBottomNavbar(
+        currentIndex: 3,
+
+        onTap: (index) {},
+      ),
+
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(
-              14),
+          padding:
+              const EdgeInsets.all(16),
 
-          child: Stack(
+          child: Column(
+            crossAxisAlignment:
+                CrossAxisAlignment
+                    .start,
+
             children: [
 
-              Container(
-                width: double.infinity,
+              const CustomTopBar(
+                title: 'MediCare HMS',
+              ),
 
-                padding:
-                    const EdgeInsets.all(
-                        16),
+              const SizedBox(height: 28),
 
-                decoration: BoxDecoration(
-                  color:
-                      Colors.white.withOpacity(
-                          0.04),
+              const Text(
+                'Doctor Availability',
 
-                  borderRadius:
-                      BorderRadius.circular(
-                          26),
-
-                  border: Border.all(
-                    color: Colors.white10,
-                  ),
-                ),
-
-                child: Column(
-                  children: [
-
-                    // HEADER
-                    Row(
-                      children: [
-
-                        GestureDetector(
-                          onTap: () {
-                            Navigator.pop(
-                                context);
-                          },
-
-                          child: Container(
-                            padding:
-                                const EdgeInsets
-                                    .all(10),
-
-                            decoration:
-                                BoxDecoration(
-                              color:
-                                  Colors.white10,
-
-                              borderRadius:
-                                  BorderRadius
-                                      .circular(
-                                          12),
-                            ),
-
-                            child: const Icon(
-                              Icons
-                                  .arrow_back_ios_new,
-
-                              color:
-                                  Colors.white,
-
-                              size: 18,
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(
-                            width: 12),
-
-                        const Expanded(
-                          child: Text(
-                            "Doctor Schedule",
-
-                            overflow:
-                                TextOverflow
-                                    .ellipsis,
-
-                            style: TextStyle(
-                              color:
-                                  Colors.white,
-
-                              fontSize: 22,
-
-                              fontWeight:
-                                  FontWeight
-                                      .bold,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(
-                        height: 24),
-
-                    Expanded(
-                      child: ListView.builder(
-                        itemCount:
-                            weeklySchedule
-                                .length,
-
-                        itemBuilder:
-                            (context, index) {
-
-                          return scheduleCard(
-                            context,
-                            index,
-                            weeklySchedule[
-                                index],
-                          );
-                        },
-                      ),
-                    ),
-                  ],
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 28,
+                  fontWeight:
+                      FontWeight.bold,
                 ),
               ),
 
-              if (showCopyBox)
-                Positioned(
-                  top: 140,
-                  right: 0,
+              const SizedBox(height: 8),
 
-                  child: copyPopup(),
+              const Text(
+                'Set your available appointment schedule.',
+
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 14,
                 ),
+              ),
+
+              const SizedBox(height: 24),
+
+              Expanded(
+                child: ListView.builder(
+
+                  itemCount:
+                      weeklySchedule.length,
+
+                  itemBuilder:
+                      (context, index) {
+
+                    return dayCard(
+                      weeklySchedule[index],
+                      index,
+                    );
+                  },
+                ),
+              ),
+
+              const SizedBox(height: 18),
+
+              SizedBox(
+                width: double.infinity,
+                height: 58,
+
+                child: ElevatedButton(
+                  onPressed: isLoading
+                      ? null
+                      : saveAvailability,
+
+                  style:
+                      ElevatedButton.styleFrom(
+                    backgroundColor:
+                        Colors.blue,
+
+                    shape:
+                        RoundedRectangleBorder(
+                      borderRadius:
+                          BorderRadius.circular(
+                              18),
+                    ),
+                  ),
+
+                  child: isLoading
+
+                      ? const CircularProgressIndicator(
+                          color: Colors.white,
+                        )
+
+                      : const Text(
+                          'Save Availability',
+
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 17,
+                            fontWeight:
+                                FontWeight.bold,
+                          ),
+                        ),
+                ),
+              ),
             ],
           ),
         ),
